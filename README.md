@@ -18,7 +18,7 @@
 | `tools/memory_index.py` | 检索层。SQLite + FTS5 + 向量，md 是唯一那份源，删了能重建 |
 | `tools/context_archive.py` | 归档。切窗口前把原话逐条抄进 journal，不调模型 |
 | `tools/relay_to_journal.py` | 回填。从 relay.db 按游标增量取原话，补进 journal，过滤终端回显 |
-| `tools/migrate_categories.py` | 一次性迁移脚本：把 20-事实 拆成 her / study / tech / life |
+| `tools/migrate_categories.py` | 一次性迁移脚本：20-事实 按类别拆成 her / study / tech / life；30-我那层 拆成 feel / belief |
 | `LICENSE` | AGPL-3.0 |
 
 **记忆库本身的 md 不进这个仓库。** 那是私人的，跑在自己的机器上。
@@ -103,7 +103,7 @@ md 是唯一那份源。它只建索引，不改 md。索引删了能重建：
 
 ```bash
 python3 memory_index.py build      # 增量：没变的不重算
-python3 memory_index.py search "她哭的时候"
+python3 memory_index.py search "那条规矩"
 python3 memory_index.py stats
 ```
 
