@@ -1,10 +1,24 @@
 # Coordinate System · coordinate-system-Memory
 
-一个五层 markdown 记忆库的**模板**，加一份「程序该怎样读它、写它」的说明。
+一个五层 markdown 记忆库的**模板**，加一份「程序该怎样读它、写它」的说明，和三份能直接跑的大件。
 
 不是聊天前端，不是模型权重。只是文本和几条路径规则。
 
 > 下面所有文件名、内容、数字都是示例占位。你自己换。
+
+---
+
+## 这个仓库里有什么
+
+| 路径 | 是什么 |
+|---|---|
+| `skeleton/` | 五层目录的骨架，空模板，照着长 |
+| `tools/memory_index.py` | 检索层。SQLite + FTS5 + 向量，md 是唯一那份源，删了能重建 |
+| `tools/context_archive.py` | 归档。切窗口前把原话逐条抄进 journal，不调模型 |
+| `tools/migrate_categories.py` | 一次性迁移脚本：把 20-事实 拆成 her / study / tech / life |
+| `LICENSE` | AGPL-3.0 |
+
+**记忆库本身的 md 不进这个仓库。** 那是私人的，跑在服务器上。
 
 ---
 
@@ -80,9 +94,41 @@
 
 ---
 
+## 检索层：`tools/memory_index.py`
+
+md 是唯一那份源。它只建索引，不改 md。索引删了能重建：
+
+```bash
+python3 memory_index.py build      # 增量：没变的不重算
+python3 memory_index.py search "她哭的时候"
+python3 memory_index.py stats
+```
+
+- **两路**：FTS5 的 BM25（字面，中文逐字分词）+ bge-small-zh 向量（近义），合分排序
+- **字面加权按词算**：两字以上才计数，单字不算。一个「脚」字会把满篇带它的段落都顶上来
+- **向量有底线**：相似度写、阈值不到就丢掉，不拿"最像"的米充数
+- **用进**：命中一次 +1，分数微抬一点
+- **衰退**：九十天内不沉；之后每一年半掉一半，沉到 0.55 倍就停。**沉，不删**；`00-常驻` 不沉，它每轮都在读
+
+依赖：`pip install fastembed`（onnxruntime，不要 torch）。模型 `BAAI/bge-small-zh-v1.5`，512 维，约 95 MB。
+
+---
+
+## 归档：`tools/context_archive.py`
+
+**不摘要。** 原话逐条抄进 journal，一个字不改。
+
+- `archive(msgs)` —— 切窗口前把要丢的那段落成 jsonl。不花钱、不等模型
+- `summarize(path)` —— 把 jsonl 里的原话抄进当天的 journal
+- `pending()` —— 还没抄进去的有哪些
+
+以前这里是调一次模型压成三百字。摘要会把说过的话转成第三人称转述，转完之后就再对不上原话。**原话就是原话。** 原文也不删。
+
+---
+
 ## 读写落在哪（示例程序 `brain.py`）
 
-程序本身不在这个仓库里。它该长这样：
+主程序（聊天、工具、调度那一套）不在这个仓库里，但跟记忆库配套的三份在 `tools/`。主程序该长这样：
 
 **常量**
 
