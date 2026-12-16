@@ -117,6 +117,9 @@ def _init(con):
         # 老库是 trigram 分词：两个字的中文词命不中，换回逐字分词的 unicode61
         if _tok_of(con) == "trigram":
             _rebuild_fts(con, "unicode61")
+        # 上面那条 UPDATE 会开一个写事务。不 commit，这个连接就一直占着写锁，
+        # 别的连接（包括 anchor-brain）一碰就是 database is locked
+        con.commit()
         return
     for tok in ("unicode61", "trigram"):
         try:
