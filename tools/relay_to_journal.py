@@ -8,7 +8,8 @@ relay.db 里存着每一句真实对话；journal 只在上下文被裁的时候
 再跑就只抄新的。只取 user / reply，thinking 和 act 不要。
 
 2026-12-16 补：她粘进来的终端输出不算原话。整条消息里过半是命令行
-（ubuntu@ / ~/anchor$ / Traceback / git 的回显）的，跳过去不抄。
+（ubuntu@ / ~/anchor$ / Traceback / git 的回显）的，跳过去不抄；
+整条就是一个 ``` 代码块、里面全是 shell 命令的，也算。
 原来抄进去的，用 `--clean` 扫一遍。
 
 用法：
@@ -17,6 +18,7 @@ relay.db 里存着每一句真实对话；journal 只在上下文被裁的时候
 """
 from __future__ import annotations
 
+import re
 import sqlite3
 import sys
 from pathlib import Path
@@ -25,6 +27,15 @@ ROOT = Path(__file__).resolve().parent
 DB = ROOT / "backend" / "relay.db"
 CURSOR = ROOT / "_历史" / ".journal_cursor"
 START_TS = "2026-12-03T03:36"
+
+SHELL_WORDS = (
+    "cd ", "ls ", "grep ", "cat ", "sed ", "tail ", "head ", "ps ", "pkill",
+    "python", "sudo ", "git ", ".venv/", "pip ", "curl ", "systemctl", "nohup ",
+)
+
+
+def _looks_shell(line: str) -> bool:
+    return any(line.startswith(w) for w in SHELL_WORDS) or "~/" in line or "&&" in line
 
 
 def is_noise(text: str) -> bool:
@@ -40,7 +51,16 @@ def is_noise(text: str) -> bool:
             hits += 1
         elif s.startswith("From github.com:") or s.startswith("remote:"):
             hits += 1
-    return hits > 0 and hits / len(lines) >= 0.4
+    if hits > 0 and hits / len(lines) >= 0.4:
+        return True
+
+    # 整条就是一个 ``` 代码块，里面全是 shell 命令
+    m = re.fullmatch(r"```[a-zA-Z]*\n(.*)\n```", "\n".join(lines), re.S)
+    if m:
+        inner = [l.strip() for l in m.group(1).splitlines() if l.strip()]
+        if inner and all(_looks_shell(l) for l in inner):
+            return True
+    return False
 
 
 def journal_path() -> Path:
@@ -53,20 +73,35 @@ def journal_path() -> Path:
 
 
 def clean_journal() -> int:
-    """把已经抄进 journal 的终端输出段删掉。只动带『她：』『他：』前缀的段。"""
+    """把已经抄进 journal 的终端输出段删掉。
+
+    按『她：』『他：』开头的行切成一条一条，一条一条看。原来按空行切，
+    可她自己说的话里本来就有空行，一切就切碎了，认不出来。
+    """
     p = journal_path()
     text = p.read_text(encoding="utf-8")
-    parts = text.split("\n\n")
+
+    segs: list[tuple[str, str]] = []
+    buf: list[str] = []
+    kind = "raw"
+    for line in text.splitlines():
+        if line.startswith(("她：", "他：")):
+            if buf:
+                segs.append((kind, "\n".join(buf)))
+            buf, kind = [line], "rec"
+        else:
+            buf.append(line)
+    if buf:
+        segs.append((kind, "\n".join(buf)))
+
     keep, n = [], 0
-    for part in parts:
-        s = part.strip()
-        body = s[2:] if s.startswith(("她：", "他：")) else None
-        if body is not None and is_noise(body):
+    for k, body in segs:
+        if k == "rec" and is_noise(body[2:]):
             n += 1
             continue
-        keep.append(part)
+        keep.append(body)
     if n:
-        p.write_text("\n\n".join(keep), encoding="utf-8")
+        p.write_text("\n".join(keep).rstrip() + "\n", encoding="utf-8")
     return n
 
 
