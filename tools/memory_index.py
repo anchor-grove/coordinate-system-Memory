@@ -5,7 +5,7 @@ md 是唯一那份源。这里建一份 SQLite 索引，随时能删了重建：
 两路找：FTS5 的 BM25（找字面，中文逐字分词，两个字也命得中）+ bge-small-zh 向量（找近义），合起来排序。
 向量相似度不到 MIN_SIM 的不要，不拿"最像"的那个充数；字面命中的再另加一档分。
 字面加权按词算：两字以上才计数，单字不算——一个「脚」字会把满篇带它的段落都顶上来。
-终端输出（ubuntu@、~/anchor$、Traceback）占得多的块，排名往下压：那是回显，不是话。
+终端输出（ubuntu@、~/anchor$、Traceback、整块代码围栏）占得多的块，排名往下压：那是回显，不是话。
 命中会记数，用得多的大分数往上抬一点。
 
 衰退：久没被碰过的往下沉，三年沉到底（0.55 倍）。沉，不删——真问到那天照样翻得上来。
@@ -226,6 +226,12 @@ def _noise(text):
     lines = [l.strip() for l in text.splitlines() if l.strip()]
     if not lines:
         return 0.0
+    # 整块或半块是代码围栏：贴的屏，不是话
+    if text.count("```") >= 2:
+        inner = text.split("```")[1]
+        inner_lines = [l for l in inner.splitlines() if l.strip()]
+        if len(inner_lines) / len(lines) >= 0.5:
+            return 1.0
     hits = sum(
         1 for l in lines if l.startswith("$ ") or any(m in l for m in _NOISE_MARKS)
     )
